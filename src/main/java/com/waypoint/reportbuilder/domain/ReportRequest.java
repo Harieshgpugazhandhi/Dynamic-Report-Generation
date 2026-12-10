@@ -7,11 +7,20 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 public record ReportRequest(@NotNull ReportType reportType, @NotEmpty Set<BookingCategory> bookingCategories,
         @NotEmpty @Size(max = 60) List<@Valid ColumnSelection> columns, @NotNull @Valid ReportFilters filters,
-        @Valid SortSelection sort) {
+        @Valid SortSelection sort, @Size(max = 64) String timeZone, @Size(max = 3) String currency) {
+    public static final String DEFAULT_TIME_ZONE = "Asia/Kolkata";
+    public static final String DEFAULT_CURRENCY = "INR";
+
+    public ReportRequest {
+        timeZone = timeZone == null || timeZone.isBlank() ? DEFAULT_TIME_ZONE : timeZone.trim();
+        currency = currency == null || currency.isBlank() ? DEFAULT_CURRENCY : currency.trim().toUpperCase(Locale.ROOT);
+    }
+
     public record ColumnSelection(@NotBlank String columnId, @Size(max = 80) String header) {
     }
 

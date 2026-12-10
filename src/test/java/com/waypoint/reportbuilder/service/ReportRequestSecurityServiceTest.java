@@ -25,7 +25,7 @@ class ReportRequestSecurityServiceTest {
                 List.of(new ReportRequest.ColumnSelection("phone", null)),
                 new ReportRequest.ReportFilters(DateBasis.BOOKING_DATE, LocalDate.parse("2026-01-01"),
                         LocalDate.parse("2026-01-31"), null, null, null, null, null, null, null),
-                null);
+                null, null, null);
         AppPrincipal finance = new AppPrincipal(12L, 1L, UserRole.FINANCE, "finance@northwind.test");
         assertThatThrownBy(() -> service.validate(request, finance)).isInstanceOf(RequestRejectedException.class)
                 .satisfies(
@@ -38,10 +38,22 @@ class ReportRequestSecurityServiceTest {
                 List.of(new ReportRequest.ColumnSelection("trip_code", null)),
                 new ReportRequest.ReportFilters(DateBasis.BOOKING_DATE, LocalDate.parse("2026-01-01"),
                         LocalDate.parse("2026-01-31"), Set.of(2L), null, null, null, null, null, null),
-                null);
+                null, null, null);
         AppPrincipal client = new AppPrincipal(11L, 1L, UserRole.TRAVEL_ADMIN, "travel.admin@northwind.test");
         assertThatThrownBy(() -> service.validate(request, client)).isInstanceOf(RequestRejectedException.class)
                 .satisfies(
                         ex -> assertThat(((RequestRejectedException) ex).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test
+    void unknownTimeZoneIsRejected() {
+        ReportRequest request = new ReportRequest(ReportType.BOOKING_WISE, Set.of(BookingCategory.FLIGHT),
+                List.of(new ReportRequest.ColumnSelection("trip_code", null)),
+                new ReportRequest.ReportFilters(DateBasis.BOOKING_DATE, LocalDate.parse("2026-01-01"),
+                        LocalDate.parse("2026-01-31"), null, null, null, null, null, null, null),
+                null, "Not/AZone", null);
+        AppPrincipal client = new AppPrincipal(11L, 1L, UserRole.TRAVEL_ADMIN, "travel.admin@northwind.test");
+        assertThatThrownBy(() -> service.validate(request, client)).isInstanceOf(RequestRejectedException.class)
+                .satisfies(ex -> assertThat(((RequestRejectedException) ex).getCode()).isEqualTo("INVALID_TIME_ZONE"));
     }
 }

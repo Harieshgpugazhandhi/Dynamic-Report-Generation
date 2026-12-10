@@ -10,6 +10,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import com.waypoint.reportbuilder.error.RequestRejectedException;
+import java.math.BigDecimal;
+import java.time.DateTimeException;
+import java.time.ZoneId;
 
 /**
  * Central security and semantic validation. Controllers only bind/validate HTTP input.
@@ -87,7 +90,14 @@ public class ReportRequestSecurityService {
         validateScopedIds("departments", request.filters().departmentIds(), effectiveAccounts);
         validateScopedIds("cost_centres", request.filters().costCentreIds(), effectiveAccounts);
         validateScopedIds("employees", request.filters().employeeIds(), effectiveAccounts);
-        return new ValidatedReportRequest(request, effectiveAccounts);
+        String timeZone = requireTimeZone(request.timeZone());
+        BigDecimal unitsPerInr = exchangeRate(request.currency());
+        return new ValidatedReportRequest(request, effectiveAccounts, timeZone, request.currency(), unitsPerInr);
+    }
+
+    public List<String> supportedCurrencies() {
+        return jdbc.query("SELECT currency FROM fx_rates ORDER BY currency",
+                (rs, row) -> rs.getString("currency").trim());
     }
 
     private void validateFilters(ReportRequest.ReportFilters filters) {
@@ -122,6 +132,24 @@ public class ReportRequestSecurityService {
         if (matches == null || matches != ids.size())
             throw badRequest("FILTER_ID_OUT_OF_SCOPE",
                     "One or more department, cost centre or employee filters are not in the selected account scope");
+    }
+
+    private String requireTimeZone(String zoneId) {
+        try {
+            return ZoneId.of(zoneId).getId();
+        } catch (DateTimeException invalid) {
+            throw badRequest("INVALID_TIME_ZONE", "timeZone must be an IANA zone id such as Asia/Kolkata");
+        }
+    }
+
+    private BigDecimal exchangeRate(String currency) {
+        if (!currency.matches("[A-Z]{3}"))
+            throw badRequest("INVALID_CURRENCY", "currency must be a 3-letter ISO 4217 code");
+        List<BigDecimal> rates = jdbc.query("SELECT units_per_inr FROM fx_rates WHERE currency = :currency",
+                Map.of("currency", currency), (rs, row) -> rs.getBigDecimal("units_per_inr"));
+        if (rates.isEmpty())
+            throw badRequest("UNKNOWN_CURRENCY", "No exchange rate is configured for " + currency);
+        return rates.get(0);
     }
 
     private boolean containsNull(Set<?> values) {

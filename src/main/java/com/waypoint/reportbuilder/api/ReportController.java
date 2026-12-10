@@ -5,6 +5,7 @@ import com.waypoint.reportbuilder.domain.*;
 import com.waypoint.reportbuilder.registry.ReportColumnRegistry;
 import com.waypoint.reportbuilder.service.ReportJobService;
 import com.waypoint.reportbuilder.service.ReportPreviewService;
+import com.waypoint.reportbuilder.service.ReportRequestSecurityService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
@@ -24,18 +25,20 @@ public class ReportController {
     private final ReportColumnRegistry registry;
     private final ReportPreviewService previewService;
     private final ReportJobService jobService;
+    private final ReportRequestSecurityService requestSecurity;
 
     public ReportController(ReportColumnRegistry registry, ReportPreviewService previewService,
-            ReportJobService jobService) {
+            ReportJobService jobService, ReportRequestSecurityService requestSecurity) {
         this.registry = registry;
         this.previewService = previewService;
         this.jobService = jobService;
+        this.requestSecurity = requestSecurity;
     }
 
     @GetMapping("/metadata")
     @Operation(summary = "Discover report types, categories, columns and filters")
     public ReportMetadata metadata(@AuthenticationPrincipal AppPrincipal principal) {
-        return registry.metadata(principal.role());
+        return registry.metadata(principal.role(), requestSecurity.supportedCurrencies());
     }
 
     @PostMapping("/preview")

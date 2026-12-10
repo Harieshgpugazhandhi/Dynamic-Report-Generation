@@ -143,6 +143,10 @@ public class ReportColumnRegistry {
     }
 
     public ReportMetadata metadata(UserRole role) {
+        return metadata(role, List.of(ReportRequest.DEFAULT_CURRENCY));
+    }
+
+    public ReportMetadata metadata(UserRole role, List<String> currencies) {
         List<ReportMetadata.ReportTypeMetadata> types = Arrays.stream(ReportType.values())
                 .map(type -> new ReportMetadata.ReportTypeMetadata(type, label(type), ALL, columns.values().stream()
                         .filter(c -> c.allowedRoles().contains(role)).map(c -> new ReportMetadata.ColumnMetadata(c.id(),
@@ -157,8 +161,11 @@ public class ReportColumnRegistry {
                 new ReportMetadata.FilterMetadata("employeeIds", "array<number>", "Employee"),
                 new ReportMetadata.FilterMetadata("bookingStatuses", "array<string>", "Booking status"),
                 new ReportMetadata.FilterMetadata("tripStatuses", "array<string>", "Trip status"),
-                new ReportMetadata.FilterMetadata("tripTypes", "array<string>", "Trip type"));
-        return new ReportMetadata(types, filters);
+                new ReportMetadata.FilterMetadata("tripTypes", "array<string>", "Trip type"),
+                new ReportMetadata.FilterMetadata("timeZone", "iana-zone", "Display time zone for instants"),
+                new ReportMetadata.FilterMetadata("currency", "iso-4217", "Display currency converted from INR"));
+        return new ReportMetadata(types, filters, new ReportMetadata.DisplayMetadata(ReportRequest.DEFAULT_TIME_ZONE,
+                ReportRequest.DEFAULT_CURRENCY, List.copyOf(currencies)));
     }
 
     private String label(ReportType type) {

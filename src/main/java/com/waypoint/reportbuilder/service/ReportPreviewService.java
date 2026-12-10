@@ -4,6 +4,7 @@ import com.waypoint.reportbuilder.auth.AppPrincipal;
 import com.waypoint.reportbuilder.domain.PreviewResponse;
 import com.waypoint.reportbuilder.domain.ReportRequest;
 import com.waypoint.reportbuilder.registry.ReportColumn;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
@@ -37,19 +38,18 @@ public class ReportPreviewService {
         List<Map<String, Object>> found = jdbc.query(built.sql(), built.parameters(), new ColumnMapRowMapper());
         boolean truncated = found.size() > previewLimit;
         List<Map<String, Object>> rows = truncated ? found.subList(0, previewLimit) : found;
-        List<PreviewResponse.PreviewColumn> columns = built.columns().stream()
-                .map(c -> new PreviewResponse.PreviewColumn(c.id(), header(request, c), c.dataType())).toList();
+        List<PreviewResponse.PreviewColumn> columns = new ArrayList<>();
+        for (int i = 0; i < built.columns().size(); i++) {
+            ReportColumn column = built.columns().get(i);
+            columns.add(new PreviewResponse.PreviewColumn(column.id(), built.headers().get(i), column.dataType()));
+        }
         // Intentionally log only identifiers, result size and duration; never request
         // filters or
         // returned cell data.
         long elapsedMs = (System.nanoTime() - started) / 1_000_000;
         log.info("report_preview userId={} reportType={} rowCount={} durationMs={}", principal.userId(),
                 request.reportType(), rows.size(), elapsedMs);
-        return new PreviewResponse(columns, rows, rows.size(), previewLimit, truncated);
-    }
-
-    private String header(ReportRequest request, ReportColumn column) {
-        return request.columns().stream().filter(c -> c.columnId().equals(column.id())).findFirst()
-                .map(c -> c.header() == null ? column.label() : c.header()).orElse(column.label());
+        return new PreviewResponse(columns, rows, rows.size(), previewLimit, truncated, validated.timeZone(),
+                validated.currency(), validated.unitsPerInr());
     }
 }
