@@ -1,0 +1,22 @@
+{
+  "reportType": "TRIP_WISE",
+  "bookingCategories": ["FLIGHT", "HOTEL", "CAB"],
+  "columns": [
+    {"columnId": "account_name"},
+    {"columnId": "trip_code"},
+    {"columnId": "trip_start_date"},
+    {"columnId": "trip_end_date"},
+    {"columnId": "trip_travellers", "header": "Travellers"},
+    {"columnId": "booking_category"},
+    {"columnId": "booking_count"},
+    {"columnId": "base_amount"},
+    {"columnId": "taxes"},
+    {"columnId": "total_amount", "header": "Total spend (INR)"}
+  ],
+  "filters": {
+    "dateBasis": "TRAVEL_DATE",
+    "fromDate": "2026-07-01",
+    "toDate": "2026-07-31"
+  },
+  "sort": {"columnId": "total_amount", "direction": "DESC"}
+}

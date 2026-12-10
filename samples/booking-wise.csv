@@ -1,0 +1,4 @@
+Trip code,Booking category,Traveller,Booking date,Travel date,Supplier / provider,Total amount (INR),Invoice number
+NW-TRIP-1001,FLIGHT,Asha Rao,2026-06-20,2026-07-10,IndiGo,6286.00,INV-NW-1001
+NW-TRIP-1001,HOTEL,Asha Rao,2026-06-20,2026-07-10,Central Business Hotel,9440.00,INV-NW-1001
+NW-TRIP-1001,CAB,Asha Rao,2026-06-20,2026-07-10,SEDAN,650.00,INV-NW-1001

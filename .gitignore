@@ -1,0 +1,8 @@
+/target/
+/build/
+/.gradle/
+/var/
+*.log
+.idea/
+.vscode/
+.DS_Store

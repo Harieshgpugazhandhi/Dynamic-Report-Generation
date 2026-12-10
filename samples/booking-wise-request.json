@@ -1,0 +1,20 @@
+{
+  "reportType": "BOOKING_WISE",
+  "bookingCategories": ["FLIGHT", "HOTEL", "CAB"],
+  "columns": [
+    {"columnId": "trip_code"},
+    {"columnId": "booking_category"},
+    {"columnId": "employee_name", "header": "Traveller"},
+    {"columnId": "booking_date"},
+    {"columnId": "travel_date"},
+    {"columnId": "supplier"},
+    {"columnId": "total_amount"},
+    {"columnId": "invoice_number"}
+  ],
+  "filters": {
+    "dateBasis": "BOOKING_DATE",
+    "fromDate": "2026-06-01",
+    "toDate": "2026-07-31"
+  },
+  "sort": {"columnId": "booking_date", "direction": "ASC"}
+}
