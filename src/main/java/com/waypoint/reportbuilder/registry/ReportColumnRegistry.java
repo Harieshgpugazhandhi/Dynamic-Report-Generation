@@ -56,10 +56,14 @@ public class ReportColumnRegistry {
         add(c, "booking_id", "Booking ID(s)", "string", ALL, true, false, REPORT_ROLES,
                 "string_agg(DISTINCT b.booking_id::text, ', ' ORDER BY b.booking_id::text)",
                 "string_agg(DISTINCT b.booking_id::text, ', ' ORDER BY b.booking_id::text)", "b.booking_id::text");
-        add(c, "booking_date", "Booking date", "date", ALL, true, false, REPORT_ROLES, "MIN(b.booking_date)",
-                "MAX(b.booking_date)", "b.booking_date");
-        add(c, "travel_date", "Travel date", "date", ALL, true, false, REPORT_ROLES, "MIN(b.travel_date)",
-                "MAX(b.travel_date)", "b.travel_date");
+        add(c, "booking_date", "Booking date", "date", ALL, true, false, REPORT_ROLES,
+                "MIN((b.booked_at AT TIME ZONE :displayTimeZone)::date)",
+                "MAX((b.booked_at AT TIME ZONE :displayTimeZone)::date)",
+                "(b.booked_at AT TIME ZONE :displayTimeZone)::date");
+        add(c, "travel_date", "Travel date", "date", ALL, true, false, REPORT_ROLES,
+                "MIN(COALESCE((b.travel_instant AT TIME ZONE :displayTimeZone)::date, b.travel_date))",
+                "MAX(COALESCE((b.travel_instant AT TIME ZONE :displayTimeZone)::date, b.travel_date))",
+                "COALESCE((b.travel_instant AT TIME ZONE :displayTimeZone)::date, b.travel_date)");
         add(c, "booking_status", "Booking status", "string", ALL, true, false, REPORT_ROLES,
                 "string_agg(DISTINCT b.booking_status, ', ' ORDER BY b.booking_status)",
                 "string_agg(DISTINCT b.booking_status, ', ' ORDER BY b.booking_status)", "b.booking_status");

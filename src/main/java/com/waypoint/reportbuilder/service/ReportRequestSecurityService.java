@@ -135,11 +135,27 @@ public class ReportRequestSecurityService {
     }
 
     private String requireTimeZone(String zoneId) {
+        String canonical;
         try {
-            return ZoneId.of(zoneId).getId();
+            canonical = ZoneId.of(zoneId).getId();
         } catch (DateTimeException invalid) {
             throw badRequest("INVALID_TIME_ZONE", "timeZone must be an IANA zone id such as Asia/Kolkata");
         }
+        // Java and PostgreSQL ship separate zone catalogs. Accept only a name AT TIME ZONE can apply.
+        List<String> known = jdbc.query("SELECT name FROM pg_timezone_names WHERE name = :zone",
+                Map.of("zone", canonical), (rs, row) -> rs.getString("name"));
+        if (known.isEmpty())
+            throw badRequest("INVALID_TIME_ZONE", "timeZone is not recognized by PostgreSQL");
+        return canonical;
+    }
+
+    /** Validates ISO code and fx_rates presence; returns normalized uppercase currency. */
+    public String requireCurrency(String currency) {
+        if (currency == null || currency.isBlank())
+            return ReportRequest.DEFAULT_CURRENCY;
+        String normalized = currency.trim().toUpperCase(Locale.ROOT);
+        exchangeRate(normalized);
+        return normalized;
     }
 
     private BigDecimal exchangeRate(String currency) {

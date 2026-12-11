@@ -7,6 +7,8 @@ plugins {
 
 group = 'com.waypoint'
 version = '0.1.0'
+// Docker Engine 29 rejects API 1.32. Testcontainers 1.21 asks for API 1.44.
+ext['testcontainers.version'] = '1.21.4'
 
 java {
 	toolchain {
@@ -39,13 +41,35 @@ dependencies {
 
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
 	testImplementation 'org.springframework.security:spring-security-test'
-	testImplementation 'org.testcontainers:junit-jupiter:1.20.6'
-	testImplementation 'org.testcontainers:postgresql:1.20.6'
+	testImplementation 'org.testcontainers:junit-jupiter'
+	testImplementation 'org.testcontainers:postgresql'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// Testcontainers on Windows probes \\.\pipe\docker_engine. Docker Desktop listens on the
+	// endpoint reported by the active docker context, so give that host to the test process.
+	def dockerHost = System.getenv('DOCKER_HOST')
+	if (!dockerHost) {
+		try {
+			def process = new ProcessBuilder('docker', 'context', 'inspect', '--format', '{{.Endpoints.docker.Host}}')
+					.redirectErrorStream(true)
+					.start()
+			if (process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS) && process.exitValue() == 0) {
+				dockerHost = process.inputStream.getText('UTF-8').trim()
+			}
+		} catch (Exception ignored) {
+			// Docker is not installed; the database tests skip themselves.
+		}
+	}
+	if (dockerHost) {
+		environment 'DOCKER_HOST', dockerHost
+	}
+	testLogging {
+		events 'passed', 'skipped', 'failed'
+		exceptionFormat 'short'
+	}
 }
 
 spotless {

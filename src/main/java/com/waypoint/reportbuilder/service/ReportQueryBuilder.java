@@ -23,7 +23,6 @@ public class ReportQueryBuilder {
         ReportRequest request = validated.request();
         List<ReportColumn> columns = request.columns().stream().map(c -> registry.find(c.columnId()).orElseThrow())
                 .toList();
-        boolean defaultZone = ReportRequest.DEFAULT_TIME_ZONE.equals(validated.timeZone());
         boolean convertMoney = validated.unitsPerInr().compareTo(BigDecimal.ONE) != 0;
         List<String> headers = new ArrayList<>();
         for (int i = 0; i < request.columns().size(); i++) {
@@ -35,21 +34,20 @@ public class ReportQueryBuilder {
                 header = header.substring(0, header.length() - "(INR)".length()) + "(" + validated.currency() + ")";
             headers.add(header);
         }
-        String projection = columns.stream().map(
-                c -> selectExpression(c, request.reportType(), defaultZone, convertMoney) + " AS \"" + c.id() + "\"")
+        String projection = columns.stream()
+                .map(c -> selectExpression(c, request.reportType(), convertMoney) + " AS \"" + c.id() + "\"")
                 .collect(Collectors.joining(", "));
         StringBuilder sql = new StringBuilder("SELECT ").append(projection)
                 .append(" FROM reporting_booking_rows b WHERE ");
         MapSqlParameterSource p = new MapSqlParameterSource();
-        if (!defaultZone)
-            p.addValue("displayTimeZone", validated.timeZone());
+        p.addValue("displayTimeZone", validated.timeZone());
         if (convertMoney)
             p.addValue("unitsPerInr", validated.unitsPerInr());
 
         addIn(sql, p, "b.account_id", "accountIds", validated.effectiveAccountIds());
         addIn(sql, p, "b.booking_category", "categories",
                 request.bookingCategories().stream().map(Enum::name).toList());
-        String dateColumn = dateFilter(request.filters().dateBasis(), defaultZone);
+        String dateColumn = dateFilter(request.filters().dateBasis());
         sql.append(dateColumn).append(" >= :fromDate AND ").append(dateColumn).append(" <= :toDate AND ");
         p.addValue("fromDate", request.filters().fromDate());
         p.addValue("toDate", request.filters().toDate());
@@ -91,33 +89,17 @@ public class ReportQueryBuilder {
         return new BuiltReportQuery(sql.toString(), p, columns, headers);
     }
 
-    private String selectExpression(ReportColumn column, ReportType type, boolean defaultZone, boolean convertMoney) {
+    private String selectExpression(ReportColumn column, ReportType type, boolean convertMoney) {
         String expression = column.expression(type);
-        if (!defaultZone && "booking_date".equals(column.id()))
-            expression = zonedAggregate(type, "(b.booked_at AT TIME ZONE :displayTimeZone)::date");
-        else if (!defaultZone && "travel_date".equals(column.id()))
-            expression = zonedAggregate(type,
-                    "COALESCE((b.travel_instant AT TIME ZONE :displayTimeZone)::date, b.travel_date)");
         if (convertMoney && MONETARY.contains(column.id()))
             expression = "ROUND((" + expression + ") * :unitsPerInr, 2)";
         return expression;
     }
 
-    private String dateFilter(DateBasis basis, boolean defaultZone) {
-        if (defaultZone)
-            return basis == DateBasis.BOOKING_DATE ? "b.booking_date" : "b.travel_date";
+    private String dateFilter(DateBasis basis) {
         if (basis == DateBasis.BOOKING_DATE)
             return "(b.booked_at AT TIME ZONE :displayTimeZone)::date";
         return "COALESCE((b.travel_instant AT TIME ZONE :displayTimeZone)::date, b.travel_date)";
-    }
-
-    /** Trip-wise keeps the earliest local date. Employee-wise keeps the latest. Booking-wise is the row itself. */
-    private String zonedAggregate(ReportType type, String localDate) {
-        return switch (type) {
-            case TRIP_WISE -> "MIN(" + localDate + ")";
-            case EMPLOYEE_WISE -> "MAX(" + localDate + ")";
-            case BOOKING_WISE -> localDate;
-        };
     }
 
     private void addIn(StringBuilder sql, MapSqlParameterSource p, String field, String name, Collection<?> values) {

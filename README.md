@@ -1,6 +1,6 @@
 # Waypoint Report Builder Engine — manual report flow
 
-A Java 21 / Spring Boot 3.4 / PostgreSQL implementation of the manual report preview and asynchronous CSV/XLSX generation flow. Templates and scheduled reports are intentionally left for the next implementation slice; they can later create the same immutable report-job configuration and reuse the worker pipeline.
+A Java 21 / Spring Boot 3.4 / PostgreSQL implementation of report preview, asynchronous CSV/XLSX generation, saved templates, and daily schedules. Templates and schedules only insert a normal queued job. The same poller, cursor, and file writers produce the file.
 
 ## Run locally
 
@@ -113,7 +113,7 @@ The JWT filter authenticates the caller before the controller. The controller bi
 
 The `reporting_booking_rows` SQL view normalizes the three booking tables to one row per booking using `UNION ALL`. Invoice references are pre-aggregated before joining so invoice lines cannot multiply booking/spend rows. Trip-wise and employee-wise queries aggregate this normalized grain before projecting a row per trip/employee.
 
-The source stores instants in UTC. Report `booking_date` / `travel_date` fields are derived in `Asia/Kolkata` because the assignment says client users work in IST. Exact money fields remain PostgreSQL `NUMERIC(14,2)`; CSV uses decimal text and XLSX writes money as text to avoid introducing binary floating-point rounding.
+The source stores instants in UTC. The view's `booking_date` and `travel_date` are the UTC calendar day of those instants. Every report converts `booked_at` and `travel_instant` with `AT TIME ZONE` into the requested zone, and a blank zone is `Asia/Kolkata`. Hotel check-in and trip start/end are calendar dates and are not shifted. Exact money fields remain PostgreSQL `NUMERIC(14,2)`; CSV uses decimal text and XLSX writes money as text to avoid introducing binary floating-point rounding.
 
 ## Concurrency, memory and database settings
 
@@ -143,7 +143,7 @@ Never accept a SQL expression, table name, order direction or arbitrary filter k
 
 ## Assumptions and known limitations
 
-- This slice implements manual preview, submission, status, cancellation and download. Templates, scheduling, recent-job listing, grouping/aggregations and dedicated summary report types are intentionally deferred.
+- Manual preview, submission, status, cancellation, download, saved templates, and daily schedules are implemented. Recent-job listing, grouping beyond the three report types, and dedicated summary report types are not.
 - The checked-in Flyway demo data is deliberately tiny (one account, two employees, two trips, and four bookings) to keep local setup fast. It is not the assignment's required five-account small profile or 500k-flight large profile; a reproducible profile generator is the next data task.
 - `reporting_booking_rows` excludes trips/employees with no bookings. For a report requiring zero-booking trips/employees, add a separate grain-aware query definition.
 - Trip-wise employee/category/detail columns are aggregated as comma-separated distinct values; financial values are summed once per normalized booking row.
@@ -153,7 +153,7 @@ Never accept a SQL expression, table name, order direction or arbitrary filter k
 
 ## What I would do with one more week
 
-Build deterministic `small` and `large` data profiles and verify the 500k+ booking export under `-Xmx512m`; add a load test with concurrent exports while health/metadata/preview endpoints remain responsive; complete recent-job pagination and audit views; add reconciled department/cost-centre/route summaries and aggregation syntax; then move report files and rate-limit state to shared infrastructure and add templates/schedules over the same job service.
+Build deterministic `small` and `large` data profiles and verify the 500k+ booking export under `-Xmx512m`; add a load test with concurrent exports while health/metadata/preview endpoints remain responsive; complete recent-job pagination and audit views; add reconciled department/cost-centre/route summaries and aggregation syntax; then move report files and rate-limit state to shared infrastructure. Templates and daily schedules already create the same queued job.
 
 ## Project layout
 

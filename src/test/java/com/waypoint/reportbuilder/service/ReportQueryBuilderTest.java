@@ -30,6 +30,9 @@ class ReportQueryBuilderTest {
                 new ReportColumnRegistry().find("trip_travellers").orElseThrow().expression(ReportType.EMPLOYEE_WISE))
                 .startsWith("string_agg(DISTINCT b.trip_travellers");
         assertThat(built.sql()).doesNotContain("Trip spend", "2026-01-01", "1L");
+        assertThat(built.sql()).contains(
+                "COALESCE((b.travel_instant AT TIME ZONE :displayTimeZone)::date, b.travel_date) >= :fromDate");
+        assertThat(built.parameters().getValue("displayTimeZone")).isEqualTo("Asia/Kolkata");
         assertThat(built.parameters().getValue("accountIds")).isEqualTo(Set.of(1L));
     }
 

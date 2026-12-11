@@ -1,9 +1,10 @@
-FROM eclipse-temurin:21-jdk AS build
+# Use the Gradle image so the build does not download the wrapper distribution over the network.
+FROM gradle:9.9.3-jdk21 AS build
 WORKDIR /workspace
-COPY gradlew gradlew.bat settings.gradle build.gradle ./
+COPY build.gradle settings.gradle ./
 COPY gradle ./gradle
 COPY src ./src
-RUN chmod +x gradlew && ./gradlew bootJar --no-daemon -x test
+RUN gradle bootJar --no-daemon -x test
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app

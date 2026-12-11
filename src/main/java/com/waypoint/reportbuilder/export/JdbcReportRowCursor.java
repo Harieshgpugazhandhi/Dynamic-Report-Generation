@@ -15,6 +15,8 @@ import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCreatorFactory;
+import org.springframework.jdbc.core.SqlParameter;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterUtils;
 import org.springframework.jdbc.core.namedparam.ParsedSql;
@@ -44,16 +46,17 @@ public class JdbcReportRowCursor implements ReportRowCursor {
         ParsedSql parsed = NamedParameterUtils.parseSqlStatement(query.sql());
         String sql = NamedParameterUtils.substituteNamedParameters(parsed, query.parameters());
         Object[] values = NamedParameterUtils.buildValueArray(parsed, query.parameters(), null);
+        List<SqlParameter> declared = NamedParameterUtils.buildSqlParameterList(parsed, query.parameters());
+        // Preview uses this factory. It expands IN-lists (account, category) into one typed
+        // placeholder each. Binding the whole list as one value makes PostgreSQL reject the SQL.
+        PreparedStatementCreatorFactory factory = new PreparedStatementCreatorFactory(sql, declared);
+        factory.setResultSetType(ResultSet.TYPE_FORWARD_ONLY);
         return jdbc.execute((Connection conn) -> {
             // fetchSize is honoured only on a transactional connection (auto-commit off), which the
             // export transaction provides. PostgreSQL then sends rows in batches instead of one list.
-            try (PreparedStatement ps = conn.prepareStatement(sql, ResultSet.TYPE_FORWARD_ONLY,
-                    ResultSet.CONCUR_READ_ONLY)) {
+            try (PreparedStatement ps = factory.newPreparedStatementCreator(values).createPreparedStatement(conn)) {
                 ps.setFetchSize(fetchSize);
                 ps.setQueryTimeout(queryTimeoutSeconds);
-                for (int i = 0; i < values.length; i++) {
-                    ps.setObject(i + 1, values[i]);
-                }
                 activeStatements.register(jobId, ps);
                 try {
                     if (cancellation.isCancellationRequested(jobId)) {

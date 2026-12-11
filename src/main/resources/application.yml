@@ -119,6 +119,9 @@ app:
     max-attempts: 3
     # Reconcile jobs abandoned by a stopped process without polling on every worker tick.
     recovery-interval-ms: 30000
+  schedules:
+    # Look for due template schedules every 30 seconds. A due row only inserts a queued job.
+    poll-interval-ms: 30000
   rate-limit:
     # Token bucket: 60 requests burst, then 1 token restored each second per user.
     capacity: 60

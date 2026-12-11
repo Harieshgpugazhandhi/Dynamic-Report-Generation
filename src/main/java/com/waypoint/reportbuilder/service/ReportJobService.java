@@ -1,5 +1,7 @@
 package com.waypoint.reportbuilder.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.waypoint.reportbuilder.auth.AppPrincipal;
 import com.waypoint.reportbuilder.domain.*;
@@ -58,6 +60,27 @@ public class ReportJobService {
     @Transactional
     public JobResponse create(CreateReportJobRequest create, AppPrincipal principal) {
         requestSecurity.validate(create.report(), principal);
+        return insertQueued(mapper.valueToTree(create.report()), create.format(), principal,
+                create.report().reportType());
+    }
+
+    /**
+     * Copies a template's stored report JSON onto a new queued job. The poller reads that same request_json field.
+     */
+    @Transactional
+    public JobResponse createFromStoredRequest(JsonNode requestJson, ReportFormat format, AppPrincipal principal) {
+        ReportRequest report;
+        try {
+            report = mapper.treeToValue(requestJson, ReportRequest.class);
+        } catch (JsonProcessingException invalid) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Saved template could not be read");
+        }
+        requestSecurity.validate(report, principal);
+        return insertQueued(requestJson, format, principal, report.reportType());
+    }
+
+    private JobResponse insertQueued(JsonNode requestJson, ReportFormat format, AppPrincipal principal,
+            ReportType reportType) {
         // Serialize concurrent submissions for the same app_user row before checking
         // active job count.
         AppUser lockedUser = users.lockById(principal.userId())
@@ -71,20 +94,20 @@ public class ReportJobService {
                     "User identity or account scope is no longer active");
         long active = jobs.countByCreatedByUserIdAndStatusIn(principal.userId(), ACTIVE);
         if (active >= maxActiveJobs)
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Maximum concurrent report jobs reached for this user");
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "MAX_ACTIVE_JOBS: A user can have at most "
+                    + maxActiveJobs + " active report jobs (queued, running, or cancel requested)");
         ReportJob job = new ReportJob();
         job.setId(UUID.randomUUID());
         job.setCreatedByUserId(principal.userId());
         job.setCreatedByRole(principal.role().name());
         job.setAccountId(principal.accountId());
-        job.setRequestJson(mapper.valueToTree(create.report()));
+        job.setRequestJson(requestJson);
         job.setStatus(ReportJobStatus.QUEUED.name());
-        job.setFileFormat(create.format().name());
+        job.setFileFormat(format.name());
         job.setCreatedAt(Instant.now());
         jobs.save(job);
         log.info("report_job_created jobId={} userId={} reportType={} format={}", job.getId(), principal.userId(),
-                create.report().reportType(), create.format());
+                reportType, format);
         return response(job);
     }
 
