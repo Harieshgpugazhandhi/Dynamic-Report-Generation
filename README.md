@@ -42,60 +42,7 @@ curl -s http://localhost:8080/oauth/token \
 
 Use `Authorization: Bearer <accessToken>` on `/api/v1/**`. Client roles are scoped to their account. `INTERNAL_OPS` must include `accountIds` in filters.
 
-## End-to-end flow
-
-All paths validate the report config, enforce role/column rules, then either return preview rows or enqueue a job. A background poller claims jobs, streams results to a file, and exposes status + download.
-
-```mermaid
-flowchart TB
-    subgraph auth [Auth]
-        T[POST /oauth/token]
-    end
-
-    subgraph discover [Discover]
-        M[GET /api/v1/reports/metadata]
-    end
-
-    subgraph manual [Manual report]
-        P[POST /api/v1/reports/preview\nup to 50 rows]
-        J[POST /api/v1/reports/jobs\nCSV or XLSX → job id]
-    end
-
-    subgraph template [Templates]
-        TC[CRUD /api/v1/reports/templates]
-        TR[POST /api/v1/reports/templates/{id}/run\noptional format override]
-    end
-
-    subgraph schedule [Schedules]
-        SC[CRUD /api/v1/reports/schedules]
-        SP[Poller fires due schedules\nat triggerTime + timeZone]
-    end
-
-    subgraph pipeline [Shared export pipeline]
-        Q[(report_jobs QUEUED)]
-        W[Worker: cursor export → file]
-        S[GET /jobs/{id} status]
-        D[GET /jobs/{id}/download]
-        X[DELETE /jobs/{id} cancel]
-    end
-
-    T --> M
-    M --> P
-    M --> J
-    M --> TC
-    TC --> TR
-    TC --> SC
-    SC --> SP
-    TR --> Q
-    SP --> Q
-    J --> Q
-    Q --> W
-    W --> S
-    S --> D
-    S --> X
-```
-
-### Manual APIs
+## Manual report APIs
 
 | Step | Endpoint | Purpose |
 |------|----------|---------|
@@ -108,11 +55,11 @@ flowchart TB
 
 Job statuses: `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCEL_REQUESTED`, `CANCELLED`.
 
-### Templates
+## Templates
 
-Org-scoped saved report definitions. Create/list/update/delete under `/api/v1/reports/templates`. Run with `POST /api/v1/reports/templates/{id}/run` (body may set `format`, `currency`, `reportType` overrides). Creates a job owned by the caller.
+Org-scoped saved report definitions. Create/list/update/delete under `/api/v1/reports/templates`. Run with `POST /api/v1/reports/templates/{id}/run` (uses the template’s saved `format` and report config). Returns a `jobId` in the response for status/download. Creates a job owned by the caller.
 
-### Schedules
+## Schedules
 
 Org-scoped daily runs for a `templateId`: `/api/v1/reports/schedules`. A poller fires due schedules, merges schedule fields (`format`, `currency`, optional `reportType`) into that template, and enqueues one job. Use `GET /api/v1/reports/schedules/{id}` to read `lastJobId` after a run.
 
