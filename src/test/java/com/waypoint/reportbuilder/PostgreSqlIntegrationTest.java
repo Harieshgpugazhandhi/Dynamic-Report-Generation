@@ -34,8 +34,8 @@ class PostgreSqlIntegrationTest {
         Integer rowCount = jdbc.queryForObject("select count(*) from reporting_booking_rows", Integer.class);
         Integer financeUsers = jdbc.queryForObject("select count(*) from app_users where role='FINANCE'",
                 Integer.class);
-        assertThat(rowCount).isEqualTo(4);
-        assertThat(financeUsers).isEqualTo(1);
+        assertThat(rowCount).isEqualTo(18);
+        assertThat(financeUsers).isEqualTo(2);
         java.math.BigDecimal tripSpend = jdbc.queryForObject(
                 "select sum(total_amount) from reporting_booking_rows where trip_id = 1001",
                 java.math.BigDecimal.class);

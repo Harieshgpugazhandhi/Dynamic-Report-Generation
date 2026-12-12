@@ -1,0 +1,145 @@
+spring:
+  application:
+    name: waypoint-report-builder
+  datasource:
+    # Environment variables allow Docker/CI/production to supply credentials without changing source files.
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/waypoint_reports}
+    username: ${DB_USERNAME:waypoint}
+    password: ${DB_PASSWORD:waypoint_local_only}
+    hikari:
+      # API, preview, and job queue only. Full-file exports use a separate pool capped at the worker count.
+      maximum-pool-size: ${DB_POOL_MAX:12}
+      # Keep a few connections warm without reserving the full pool while idle.
+      minimum-idle: ${DB_POOL_MIN_IDLE:3}
+      # Fail requests predictably rather than leaving request threads waiting indefinitely for a connection.
+      connection-timeout: 30000
+      # Hikari retires only idle connections after this interval; active connections are not killed.
+      idle-timeout: 600000
+      # Rotate connections before common PostgreSQL/proxy infrastructure limits.
+      max-lifetime: 1800000
+      # Keepalive is below maxLifetime and avoids stale idle connections in long-running environments.
+      keepalive-time: 300000
+      # Validate a pooled connection quickly when Hikari needs to test one.
+      validation-timeout: 5000
+      # Disabled: long streaming exports legitimately hold connections longer than common leak thresholds.
+      leak-detection-threshold: 0
+      pool-name: WaypointReportPool
+      # A small lock timeout helps avoid tying up workers on metadata/row locks.
+      connection-init-sql: SET lock_timeout = '10s'
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate # Flyway owns schema changes; Hibernate must not mutate production schemas.
+    properties:
+      hibernate:
+        jdbc:
+          # Domain instants are stored in UTC; the reporting view converts user-facing dates to IST.
+          time_zone: UTC
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+  flyway:
+    # Versioned migrations own all DDL and demo seed data.
+    enabled: true
+  jdbc:
+    template:
+      # Prevent a bad/unbounded request from occupying a database worker forever; tune from benchmark results.
+      query-timeout: 900
+  jackson:
+    # Omit absent optional response fields to keep API payloads compact and predictable.
+    default-property-inclusion: non_null
+
+  task:
+    scheduling:
+      # SchedulerConfig runs these tasks on virtual threads, capped at three concurrent ticks.
+
+server:
+  # Keep the local demo port conventional; override with SERVER_PORT when hosting elsewhere.
+  port: 8080
+  # Graceful shutdown gives queued report workers a bounded chance to finish before the process exits.
+  shutdown: graceful
+  tomcat:
+    threads:
+      # Report generation is offloaded; request threads are reserved for fast API work.
+      max: 100
+      min-spare: 10
+
+management:
+  endpoints:
+    web:
+      # Expose only health/metrics useful for a take-home demo; never expose env/configuration endpoints.
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  swagger-ui:
+    # Stable URL for the take-home demo and evaluator walkthrough.
+    path: /swagger-ui.html
+
+app:
+  auth:
+    # Local/dev key only. Supply a random base64-encoded 256-bit key outside local development.
+    jwt-secret-base64: ${JWT_SECRET_BASE64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+    # One hour is enough for a manual demo session without making a leaked development token long-lived.
+    token-ttl-minutes: 60
+  reports:
+    # Local filesystem is sufficient for this single-node assignment; use shared object storage for multi-node deployment.
+    storage-dir: ${REPORT_STORAGE_DIR:./var/reports}
+    # The assignment requires expiring downloads; seven days is the selected local-demo retention.
+    file-retention-days: 7
+    # Keep DB cursor batches bounded so 500k+ rows do not become a heap-sized List.
+    jdbc-fetch-size: 1000
+    # Preview is deliberately small and stable; clients do not download full results through this endpoint.
+    preview-limit: 50
+    # SXSSF retains only this many in-memory rows while writing XLSX sheets, then spills to temp files.
+    xlsx-row-window: 100
+    # CSV rows are written as they arrive. Flush the file to disk after this many bytes, not after the whole report.
+    export-flush-bytes: 8388608
+    # Expiry cleanup runs hourly, at minute 15, to avoid competing with top-of-hour traffic.
+    cleanup-cron: "0 15 * * * *"
+  jobs:
+    # Poll once per second so newly submitted jobs start promptly without busy-spinning the DB.
+    poll-interval-ms: 1000
+    # Claim at most two jobs per poll; the worker pool has two core threads and can scale to four.
+    claim-batch-size: 2
+    # Two core workers handle ordinary load; four maximum allow short bursts while respecting the DB pool cap.
+    worker-core-threads: 2
+    worker-max-threads: 4
+    # Bounded queue protects the API and JVM from unbounded queued report jobs.
+    worker-queue-capacity: 20
+    # Two simultaneous jobs per user balances self-serve use against noisy-neighbour protection.
+    max-active-jobs-per-user: 2
+    # A worker must renew this lease while streaming; expired leases are eligible for recovery.
+    worker-lease-minutes: 30
+    # A job is retried at most twice after its first worker claim before being marked failed.
+    max-attempts: 3
+    # Reconcile jobs abandoned by a stopped process without polling on every worker tick.
+    recovery-interval-ms: 30000
+  schedules:
+    # Look for due template schedules every 30 seconds. A due row only inserts a queued job.
+    poll-interval-ms: 30000
+  rate-limit:
+    # Token bucket: 60 requests burst, then 1 token restored each second per user.
+    capacity: 60
+    # Refill one request token per second after the initial burst.
+    refill-tokens: 1
+    refill-period-seconds: 1
+    # Bound memory if many distinct user identities are seen by a long-running API instance.
+    cache-max-users: 100000
+    # Drop inactive buckets after 30 minutes to avoid retaining stale identities indefinitely.
+    cache-expire-minutes: 30
+
+logging:
+  structured:
+    format:
+      # Logstash JSON makes job/user identifiers and timings searchable without serializing report contents.
+      console: logstash
+  level:
+    root: INFO
+    com.waypoint.reportbuilder: INFO
+    org.springframework.security: WARN
+    org.hibernate.SQL: WARN

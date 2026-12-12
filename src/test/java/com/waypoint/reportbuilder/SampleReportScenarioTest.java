@@ -29,8 +29,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * The 15 sample user requests, checked against the Flyway demo data. That data is Northwind only, so other companies
- * contribute no rows. Requests the engine cannot group or filter are asserted as such.
+ * The 15 sample user requests, checked against the full Flyway seed (Northwind, Zenith, and assignment extras).
+ * Requests the engine cannot group or filter are asserted as such.
  */
 @SpringBootTest(properties = {"app.jobs.poll-interval-ms=600000", "app.jobs.recovery-interval-ms=600000",
         "app.schedules.poll-interval-ms=600000", "app.reports.storage-dir=./build/test-reports"})
@@ -68,11 +68,13 @@ class SampleReportScenarioTest {
                 Set.of(BookingCategory.FLIGHT, BookingCategory.HOTEL),
                 List.of(column("trip_code"), column("total_amount")),
                 filters(DateBasis.TRAVEL_DATE, "2026-07-01", "2026-09-30", null, null, null, null), null);
-        assertThat(preview.rows()).hasSize(2);
+        assertThat(preview.rows()).hasSize(3);
         assertThat(text(preview, 0, "trip_code")).isEqualTo("NW-TRIP-1001");
         assertThat(money(preview, 0, "total_amount")).isEqualByComparingTo("15726.00");
         assertThat(text(preview, 1, "trip_code")).isEqualTo("NW-TRIP-1002");
         assertThat(money(preview, 1, "total_amount")).isEqualByComparingTo("7298.00");
+        assertThat(text(preview, 2, "trip_code")).isEqualTo("NW-TRIP-1004");
+        assertThat(money(preview, 2, "total_amount")).isEqualByComparingTo("21540.00");
     }
 
     @Test
@@ -206,9 +208,11 @@ class SampleReportScenarioTest {
                         List.of(column("cost_centre"), column("total_amount")),
                         filters(DateBasis.TRAVEL_DATE, "2026-01-01", "2026-12-31", null, null, null, null), null),
                 FINANCE);
-        assertThat(preview.rows()).hasSize(2);
-        assertThat(money(preview, 0, "total_amount").add(money(preview, 1, "total_amount")))
-                .isEqualByComparingTo("13584.00");
+        assertThat(preview.rows()).hasSize(5);
+        BigDecimal flightSpendTotal = preview.rows().stream()
+                .map(row -> new BigDecimal(row.get("total_amount").toString()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(flightSpendTotal).isEqualByComparingTo("32274.00");
     }
 
     @Test
@@ -230,11 +234,13 @@ class SampleReportScenarioTest {
     }
 
     @Test
-    void noFlightWasBookedOn1October2026() {
+    void northwindFlightBookedOn1October2026AppearsInBookingDateFilter() {
         PreviewResponse preview = preview(FINANCE, ReportType.BOOKING_WISE, Set.of(BookingCategory.FLIGHT),
                 List.of(column("booking_id"), column("total_amount")),
                 filters(DateBasis.BOOKING_DATE, "2026-10-01", "2026-10-01", null, null, null, null), null);
-        assertThat(preview.rows()).isEmpty();
+        assertThat(preview.rows()).hasSize(1);
+        assertThat(preview.rows().get(0).get("booking_id").toString()).isEqualTo("5006");
+        assertThat(money(preview, 0, "total_amount")).isEqualByComparingTo("5410.00");
     }
 
     @Test
