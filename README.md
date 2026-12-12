@@ -88,7 +88,7 @@ Org-scoped daily runs for a `templateId`: `/api/v1/reports/schedules`. A poller 
 }
 ```
 
-Preview:
+**Preview** (same JSON body, up to 50 rows in the response):
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/reports/preview \
@@ -96,14 +96,20 @@ curl -X POST http://localhost:8080/api/v1/reports/preview \
   --data @samples/booking-wise-request.json
 ```
 
-Queue CSV:
+**Export (CSV or XLSX)** — wrap that report in `{ "report": { ... }, "format": "CSV" }` or `"XLSX"` and `POST /api/v1/reports/jobs` (or run a saved template). The response includes a **`jobId`**.
+
+1. Poll **`GET /api/v1/reports/jobs/{jobId}`** until `status` is `COMPLETED` (check `rowCount` and `downloadExpiresAt` on the same payload).
+2. Download with **`GET /api/v1/reports/jobs/{jobId}/download`** (same Bearer token; only the user who created the job can access it).
 
 ```bash
-jq -n --slurpfile r samples/booking-wise-request.json '{report:$r[0],format:"CSV"}' > /tmp/job.json
-curl -X POST http://localhost:8080/api/v1/reports/jobs \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  --data @/tmp/job.json
+curl -L -o report.csv \
+  -H "Authorization: Bearer $TOKEN" \
+  http://localhost:8080/api/v1/reports/jobs/<jobId>/download
 ```
+
+The download URL is an authenticated API route, not a public link. The response is streamed as an attachment named `report-<jobId>.csv` or `.xlsx`.
+
+**Where files are stored:** the worker writes under **`app.reports.storage-dir`** (default `./var/reports`, env `REPORT_STORAGE_DIR`). Each file is **`{jobId}-{attempt}.csv`** or **`.xlsx`**. With Docker Compose, the app container uses **`/app/var/reports`** on the `report_files` volume so exports survive restarts. File bytes are removed after **`file-retention-days`** (default 7); the job row and metadata remain, and download returns **410 Gone** after expiry.
 
 ## Role and column permissions
 
